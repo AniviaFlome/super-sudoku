@@ -102,13 +102,15 @@ object VariantGames {
         val grid = loaded?.grid ?: return@withContext emptyList()
         dir(context).listFiles { f -> f.name.endsWith(".json") }
             ?.mapNotNull { f ->
+                val id = f.nameWithoutExtension
+                if (!StoreIds.isValid(id)) return@mapNotNull null
                 runCatching {
                     val g = json.decodeFromString<GameFile>(f.readText())
                     if (g.gridId != gridId) return@runCatching null
                     if (g.givens.size != 81 || g.values.size != 81 || g.notes.size != 81) {
                         return@runCatching null
                     }
-                    f.nameWithoutExtension to g
+                    id to g
                 }.getOrNull()
             }
             ?.sortedBy { it.second.createdAt }
@@ -219,11 +221,19 @@ object VariantGames {
     }
 
     suspend fun load(context: Context, id: String): Loaded? = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext null
         val f = file(context, id)
         if (!f.exists()) return@withContext null
         runCatching {
             val g = json.decodeFromString<GameFile>(f.readText())
             if (g.givens.size != 81 || g.values.size != 81 || g.notes.size != 81) {
+                return@runCatching null
+            }
+            if (g.givens.any { it !in 0..9 } ||
+                g.values.any { it !in 0..9 } ||
+                g.notes.any { it !in 0..1023 } ||
+                g.corner.any { it !in 0..1023 }
+            ) {
                 return@runCatching null
             }
             Loaded(
@@ -243,6 +253,7 @@ object VariantGames {
         corner: IntArray,
         seconds: Long = 0L,
     ) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         val f = file(context, id)
         if (!f.exists()) return@withContext
         runCatching {
@@ -259,6 +270,7 @@ object VariantGames {
     }
 
     suspend fun delete(context: Context, id: String) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         file(context, id).delete()
     }
 }

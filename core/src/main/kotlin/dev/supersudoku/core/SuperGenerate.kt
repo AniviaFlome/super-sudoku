@@ -2,6 +2,16 @@ package dev.supersudoku.core
 
 import kotlin.random.Random
 
+/**
+ * Minimum number of givens a grid must keep while digging. Capped below the
+ * current given count so a sparse grid can still be dug at all.
+ */
+internal fun perGridFloor(givenCount: Int, fraction: Double): Int {
+    if (givenCount <= 0) return 0
+    val target = (givenCount * fraction).toInt().coerceAtLeast(6)
+    return target.coerceIn(0, givenCount - 1)
+}
+
 /** Map generation difficulty: how many givens to dig away (from ~125). */
 enum class MapDifficulty(
     val maxRemove: Int,
@@ -51,7 +61,9 @@ object SuperGenerator {
         val givens: Map<Pos, Int>,
         val removedCount: Int,
         val timedOut: Boolean,
-    )    fun generate(
+    )
+
+    fun generate(
         template: SuperPuzzle,
         solution: Map<Pos, Int>,
         random: Random = Random.Default,
@@ -74,16 +86,16 @@ object SuperGenerator {
             require(solution[p] == v) { "template given at $p disagrees with solution" }
         }
         val floors = template.grids.associate { g ->
-            g.id to (g.givens.size * minPerGridFraction).toInt().coerceAtLeast(6)
+            g.id to perGridFloor(g.givens.size, minPerGridFraction)
         }
         val givens = HashMap(base)
         val order = givens.keys.shuffled(random)
-        val deadline = System.currentTimeMillis() + timeBudgetMs
+        val deadline = System.nanoTime() + timeBudgetMs * 1_000_000L
         var removed = 0
         var timedOut = false
         for (p in order) {
             if (removed >= maxRemove) break
-            if (System.currentTimeMillis() > deadline) {
+            if (System.nanoTime() > deadline) {
                 timedOut = true
                 break
             }
@@ -154,12 +166,12 @@ object SuperGenerator {
     ): GeneratedMap {
         val givens = HashMap(solution)
         val order = givens.keys.shuffled(random)
-        val deadline = System.currentTimeMillis() + timeBudgetMs
+        val deadline = System.nanoTime() + timeBudgetMs * 1_000_000L
         var removed = 0
         var timedOut = false
         for (p in order) {
             if (givens.size <= targetGivens) break
-            if (System.currentTimeMillis() > deadline) {
+            if (System.nanoTime() > deadline) {
                 timedOut = true
                 break
             }

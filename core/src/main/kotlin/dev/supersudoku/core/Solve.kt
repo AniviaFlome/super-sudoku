@@ -55,9 +55,26 @@ class SuperSolver(
                 da[b].add(a)
             }
         }
-    private val kropkiCells: Set<Int> = grids
+
+    /**
+     * Per-grid scoping for negative Kropki. The rule "no dot ⇒ not
+     * consecutive" applies only to two cells inside the same dotted 9x9;
+     * neighbouring grids that happen to touch must not constrain each other.
+     */
+    private val kropkiGridCells: List<Set<Int>> = grids
         .filter { it.dots.isNotEmpty() }
-        .flatMap { it.cells() }.mapNotNull { index[it] }.toSet()
+        .map { g -> g.cells().mapNotNull { index[it] }.toSet() }
+    private val kropkiGridDots: List<Set<Pair<Int, Int>>> = grids
+        .filter { it.dots.isNotEmpty() }
+        .map { g ->
+            buildSet {
+                for ((a, b) in g.dots) {
+                    val x = index[a]
+                    val y = index[b]
+                    if (x != null && y != null) add(x to y)
+                }
+            }
+        }
 
     private data class CageC(val vars: IntArray, val total: Int)
     private val cages: List<CageC> = buildList {
@@ -73,6 +90,8 @@ class SuperSolver(
     )
     private val equations: List<EqC> = buildList {
         for (g in grids) for (e in g.equations) {
+            if (e.operands.isEmpty() || e.total.isEmpty()) continue
+            if (e.operands.any { it.isEmpty() }) continue
             val ops = e.operands.map { op -> op.mapNotNull { index[it] }.toIntArray() }
             val tot = e.total.mapNotNull { index[it] }.toIntArray()
             if (ops.withIndex().all { (i, op) -> op.size == e.operands[i].size } &&
@@ -88,6 +107,7 @@ class SuperSolver(
     fun initialDomains(): IntArray = IntArray(n) { ALL }
 
     fun setGiven(dom: IntArray, p: Pos, v: Int) {
+        require(v in 1..9) { "setGiven: value $v out of range 1..9" }
         val i = index[p]
             ?: throw IllegalArgumentException("setGiven: $p is not part of this solver's cells")
         dom[i] = 1 shl v
@@ -228,14 +248,24 @@ class SuperSolver(
     private fun pruneNegativeKropki(dom: IntArray): Int {
         var changed = false
         for (i in 0 until n) {
-            if (i !in kropkiCells) continue
             val p = posOf[i]
             val neighbours = listOf(
                 Pos(p.x + 1, p.y), Pos(p.x - 1, p.y), Pos(p.x, p.y + 1), Pos(p.x, p.y - 1),
             )
             for (q in neighbours) {
                 val j = index[q] ?: continue
-                if (j !in kropkiCells || j in dotAdj[i]) continue
+                var commonGrid = false
+                var dotted = false
+                for (gi in kropkiGridCells.indices) {
+                    val cells = kropkiGridCells[gi]
+                    if (i !in cells || j !in cells) continue
+                    commonGrid = true
+                    if ((i to j) in kropkiGridDots[gi] || (j to i) in kropkiGridDots[gi]) {
+                        dotted = true
+                        break
+                    }
+                }
+                if (!commonGrid || dotted) continue
                 if (count(dom, j) != 1) continue
                 val w = minOf(dom, j)
                 var nm = dom[i]

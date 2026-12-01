@@ -21,7 +21,7 @@ fun formatTime(totalSeconds: Long): String {
  * composed and flushes the save (with elapsed seconds) when leaving.
  */
 @Composable
-fun rememberGameClock(vm: BoardPlayground) {
+fun GameClock(vm: BoardPlayground) {
     LaunchedEffect(vm) {
         while (true) {
             delay(1000L)

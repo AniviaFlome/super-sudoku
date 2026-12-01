@@ -56,6 +56,7 @@ class UndoStack(private val board: PlayBoard, private val cap: Int = 500) {
     fun undo(): Boolean {
         if (undo.isEmpty()) return false
         redo.addLast(board.snapshot())
+        if (redo.size > cap) redo.removeFirst()
         board.restore(undo.removeLast())
         return true
     }
@@ -63,6 +64,7 @@ class UndoStack(private val board: PlayBoard, private val cap: Int = 500) {
     fun redo(): Boolean {
         if (redo.isEmpty()) return false
         undo.addLast(board.snapshot())
+        if (undo.size > cap) undo.removeFirst()
         board.restore(redo.removeLast())
         return true
     }

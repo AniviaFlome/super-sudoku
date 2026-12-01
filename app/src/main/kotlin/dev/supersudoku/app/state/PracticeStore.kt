@@ -62,9 +62,15 @@ object PracticeStore {
     private fun file(context: Context, id: String) = File(dir(context), "$id.json")
 
     private fun readEntry(context: Context, f: File): Entry? {
+        val id = f.nameWithoutExtension
+        if (!StoreIds.isValid(id)) return null
         return runCatching {
             val s = json.decodeFromString<EntryFile>(f.readText())
             if (s.puzzle.size != 81 || s.values.size != 81 || s.notes.size != 81) return@runCatching null
+            if (s.puzzle.any { it !in 0..9 } ||
+                s.values.any { it !in 0..9 } ||
+                s.notes.any { it !in 0..1023 }
+            ) return@runCatching null
             val diff = Difficulty.valueOf(s.difficulty)
             val givens = s.puzzle.count { it != 0 }
             // User-only: a cell counts as filled only if the player entered it.
@@ -72,8 +78,7 @@ object PracticeStore {
             val complete = isGridComplete(grid) { p -> s.values[p.y * 9 + p.x] }
             Entry(
                 id = f.nameWithoutExtension,
-                difficulty = diff,
-                filledTotal = userFilled,
+                difficulty = diff,                filledTotal = userFilled,
                 filledGivens = givens,
                 fillable = 81 - givens,
                 solved = complete,
@@ -90,8 +95,7 @@ object PracticeStore {
             File(context.filesDir, "practice_save.json").delete()
             return@withContext
         }
-        val legacyNow = System.currentTimeMillis()
-        val id = "p${legacyNow}x${kotlin.random.Random(legacyNow).nextInt(0, 1_000_000)}"
+        val id = "p${UUID.randomUUID()}"
         file(context, id).writeText(
             json.encodeToString(
                 EntryFile(
@@ -137,11 +141,19 @@ object PracticeStore {
         }
 
     suspend fun load(context: Context, id: String): Loaded? = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext null
         val f = file(context, id)
         if (!f.exists()) return@withContext null
         runCatching {
             val s = json.decodeFromString<EntryFile>(f.readText())
             if (s.puzzle.size != 81 || s.values.size != 81 || s.notes.size != 81) {
+                return@runCatching null
+            }
+            if (s.puzzle.any { it !in 0..9 } ||
+                s.values.any { it !in 0..9 } ||
+                s.notes.any { it !in 0..1023 } ||
+                s.corner.any { it !in 0..1023 }
+            ) {
                 return@runCatching null
             }
             Loaded(
@@ -159,6 +171,7 @@ object PracticeStore {
         corner: IntArray,
         seconds: Long = 0L,
     ) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         val f = file(context, id)
         if (!f.exists()) return@withContext
         runCatching {
@@ -175,6 +188,7 @@ object PracticeStore {
     }
 
     suspend fun delete(context: Context, id: String) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         file(context, id).delete()
     }
 }

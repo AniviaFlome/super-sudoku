@@ -28,6 +28,7 @@ object CustomStore {
                     val text = f.readText()
                     val puzzle = PuzzleLoader.load(text)
                     val id = f.nameWithoutExtension
+                    if (!StoreIds.isValid(id)) return@runCatching null
                     f.lastModified() to Entry(
                         id = id,
                         name = PuzzleLoader.readName(text),
@@ -64,6 +65,7 @@ object CustomStore {
 
     suspend fun load(context: Context, id: String): Pair<SuperPuzzle, Map<Pos, Int>?>? =
         withContext(Dispatchers.IO) {
+            if (!StoreIds.isValid(id)) return@withContext null
             runCatching {
                 val puzzle = PuzzleLoader.load(puzzleFile(context, id).readText())
                 val solFile = solutionFile(context, id)
@@ -77,6 +79,7 @@ object CustomStore {
         }
 
     suspend fun delete(context: Context, id: String) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         puzzleFile(context, id).delete()
         solutionFile(context, id).delete()
         // saves live next to filesDir root

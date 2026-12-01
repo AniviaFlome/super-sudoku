@@ -43,12 +43,25 @@ object SuperStore {
 
     private fun saveFile(context: Context, saveName: String) = File(context.filesDir, saveName)
 
+    /** Bundled template, parsed once per operation instead of once per map. */
+    private fun loadTemplate(context: Context): SuperPuzzle {
+        val text = context.assets.open("puzzle.json").bufferedReader().use { it.readText() }
+        return PuzzleLoader.load(text)
+    }
+
+    private fun loadSolutionAsset(context: Context): Map<Pos, Int>? = runCatching {
+        PuzzleLoader.loadSolution(
+            context.assets.open("solution.json").bufferedReader().use { it.readText() }
+        )
+    }.getOrNull()
+
     private fun readSaveValues(context: Context, saveName: String): IntArray? {
         val f = saveFile(context, saveName)
         if (!f.exists()) return null
         return runCatching {
             val s = json.decodeFromString<BoardSave>(f.readText())
-            s.values.toIntArray()
+            val values = s.values.toIntArray()
+            values.takeIf { vals -> vals.all { it in 0..9 } }
         }.getOrNull()
     }
 
@@ -97,8 +110,7 @@ object SuperStore {
     suspend fun detail(context: Context, key: String): PuzzleDetail? = withContext(Dispatchers.IO) {
         if (key == "bundled") {
             runCatching {
-                val text = context.assets.open("puzzle.json").bufferedReader().use { it.readText() }
-                val puzzle = PuzzleLoader.load(text)
+                val puzzle = loadTemplate(context)
                 val values = readSaveValues(context, "super_save.json")
                 statsFor(puzzle, values).copy(saveName = "super_save.json")
             }.getOrNull()
@@ -149,6 +161,7 @@ object SuperStore {
 
     /** Display name for one map ("Map #n"), or null when missing. */
     fun mapName(context: Context, id: String): String? = runCatching {
+        if (!StoreIds.isValid(id)) return@runCatching null
         val m = json.decodeFromString<MapFile>(mapFile(context, id).readText())
         val n = if (m.number > 0) m.number else 1
         "Map #$n"
@@ -157,17 +170,23 @@ object SuperStore {
     /** Id of the current map, or null for the original bundled givens. */
     fun currentMapId(context: Context): String? = runCatching {
         val f = currentFile(context)
-        if (!f.exists()) null else f.readText().trim().ifBlank { null }
+        if (!f.exists()) return@runCatching null
+        val id = f.readText().trim()
+        if (!StoreIds.isValid(id)) null else id
     }.getOrNull()
 
     fun setCurrentMapId(context: Context, id: String?) {
         val f = currentFile(context)
-        if (id == null) f.delete()
+        if (id == null || !StoreIds.isValid(id)) f.delete()
         else f.writeText(id)
     }
 
     private fun mapGivens(m: MapFile): Map<Pos, Int> =
-        m.givens.associate { Pos(it[0], it[1]) to it[2] }
+        m.givens.associate { g ->
+            require(g.size >= 3) { "map given needs [x,y,value], got $g" }
+            require(g[2] in 1..9) { "map given value out of range 1..9: $g" }
+            Pos(g[0], g[1]) to g[2]
+        }
 
     private fun puzzleWithGivens(template: SuperPuzzle, givens: Map<Pos, Int>): SuperPuzzle =
         template.copy(grids = template.grids.map { g ->
@@ -182,30 +201,30 @@ object SuperStore {
      */
     suspend fun loadMap(context: Context, id: String): Triple<SuperPuzzle, Map<Pos, Int>?, String>? =
         withContext(Dispatchers.IO) {
+            if (!StoreIds.isValid(id)) return@withContext null
             runCatching {
                 val m = json.decodeFromString<MapFile>(mapFile(context, id).readText())
                 if (m.templateKey != "bundled") return@runCatching null
-                val text = context.assets.open("puzzle.json").bufferedReader().use { it.readText() }
-                val template = PuzzleLoader.load(text)
-                val sol = runCatching {
-                    PuzzleLoader.loadSolution(
-                        context.assets.open("solution.json").bufferedReader().use { it.readText() }
-                    )
-                }.getOrNull()
-                Triple(puzzleWithGivens(template, mapGivens(m)), sol, mapSaveName(id))
+                val template = loadTemplate(context)
+                Triple(
+                    puzzleWithGivens(template, mapGivens(m)),
+                    loadSolutionAsset(context),
+                    mapSaveName(id),
+                )
             }.getOrNull()
         }
 
     suspend fun listMaps(context: Context): List<MapEntry> = withContext(Dispatchers.IO) {
+        val template = runCatching { loadTemplate(context) }.getOrNull()
+            ?: return@withContext emptyList()
         mapsDir(context).listFiles { f -> f.name.endsWith(".json") }
             ?.sortedBy { it.lastModified() }
             ?.mapNotNull { f ->
+                val id = f.nameWithoutExtension
+                if (!StoreIds.isValid(id)) return@mapNotNull null
                 runCatching {
                     val m = json.decodeFromString<MapFile>(f.readText())
                     if (m.templateKey != "bundled") return@runCatching null
-                    val id = f.nameWithoutExtension
-                    val text = context.assets.open("puzzle.json").bufferedReader().use { it.readText() }
-                    val template = PuzzleLoader.load(text)
                     val puzzle = puzzleWithGivens(template, mapGivens(m))
                     val values = readSaveValues(context, mapSaveName(id))
                     val detail = statsFor(puzzle, values)
@@ -241,13 +260,9 @@ object SuperStore {
         context: Context,
         difficulty: MapDifficulty = MapDifficulty.MEDIUM,
     ): MapEntry? = withContext(Dispatchers.Default) {
-        val text = context.assets.open("puzzle.json").bufferedReader().use { it.readText() }
-        val template = PuzzleLoader.load(text)
-        val sol = runCatching {
-            PuzzleLoader.loadSolution(
-                context.assets.open("solution.json").bufferedReader().use { it.readText() }
-            )
-        }.getOrNull() ?: return@withContext null
+        val template = runCatching { loadTemplate(context) }.getOrNull()
+            ?: return@withContext null
+        val sol = loadSolutionAsset(context) ?: return@withContext null
         // Attempts draw from the shared non-deterministic RNG: seeding from
         // the clock made same-millisecond taps mint byte-identical maps.
         fun dig() = dev.supersudoku.core.SuperGenerator.generate(
@@ -312,6 +327,7 @@ object SuperStore {
     }
 
     suspend fun deleteMap(context: Context, id: String) = withContext(Dispatchers.IO) {
+        if (!StoreIds.isValid(id)) return@withContext
         mapFile(context, id).delete()
         File(context.filesDir, mapSaveName(id)).delete()
         if (currentMapId(context) == id) setCurrentMapId(context, null)

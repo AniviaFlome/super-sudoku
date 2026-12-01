@@ -73,18 +73,21 @@ data class SuperPuzzle(val grids: List<GridDef>, val labels: List<BoardLabel>) {
         p.x in g.x until g.x + 9 && p.y in g.y until g.y + 9
     }
 
-    /** Tight board extents covering all grids (for rendering/sizing). */
+    /**
+     * Board extents covering all grids in absolute coordinates (for
+     * rendering/sizing). Never smaller than 9x9. Must use max extents, not a
+     * tight box, because [PlayBoard] indexes cells by their absolute [Pos].
+     */
     fun boardSize(): Pair<Int, Int> {
         if (grids.isEmpty()) return 9 to 9
-        val minX = grids.minOf { it.x }
-        val minY = grids.minOf { it.y }
-        val w = grids.maxOf { it.x + 9 } - minX
-        val h = grids.maxOf { it.y + 9 } - minY
+        val w = maxOf(9, grids.maxOf { it.x + 9 })
+        val h = maxOf(9, grids.maxOf { it.y + 9 })
         return w to h
     }
 
     /** Shift every grid/label/solution so min x,y become 0 (for imports). */
     fun normalized(): SuperPuzzle {
+        if (grids.isEmpty()) return this
         val minX = grids.minOf { it.x }
         val minY = grids.minOf { it.y }
         if (minX == 0 && minY == 0) return this
@@ -155,7 +158,16 @@ private data class EqJson(val operands: List<List<List<Int>>>, val total: List<L
 @Serializable
 private data class LabelJson(val text: String, val x: Int, val y: Int)
 
-private fun p(a: List<Int>) = Pos(a[0], a[1])
+private fun p(a: List<Int>): Pos {
+    require(a.size >= 2) { "position needs [x,y], got $a" }
+    return Pos(a[0], a[1])
+}
+
+private fun given(a: List<Int>): Pair<Pos, Int> {
+    require(a.size >= 3) { "given needs [x,y,value], got $a" }
+    require(a[2] in 1..9) { "given value out of range 1..9: $a" }
+    return p(a) to a[2]
+}
 
 object PuzzleLoader {
     private val json = Json { ignoreUnknownKeys = true }
@@ -163,20 +175,44 @@ object PuzzleLoader {
     fun load(text: String): SuperPuzzle {
         val dto = json.decodeFromString<PuzzleJson>(text)
         require(dto.unassigned.isEmpty()) { "puzzle has unassigned givens: ${dto.unassigned}" }
+        require(dto.grids.map { it.id }.toSet().size == dto.grids.size) {
+            "duplicate grid ids: ${dto.grids.map { it.id }}"
+        }
         return SuperPuzzle(
             grids = dto.grids.map { g ->
                 require(g.size == 9) { "grid ${g.id} size != 9" }
+                require(g.x >= 0 && g.y >= 0) {
+                    "grid ${g.id} origin must be non-negative (${g.x},${g.y})"
+                }
+                val parsedGivens = g.givens.associate { given(it) }
+                require(parsedGivens.keys.all {
+                    it.x in g.x until g.x + 9 && it.y in g.y until g.y + 9
+                }) {
+                    "grid ${g.id} has a given outside its 9x9 bounds"
+                }
                 GridDef(
                     id = g.id,
                     name = g.name,
                     variant = Variant.of(g.variant),
                     x = g.x,
                     y = g.y,
-                    givens = g.givens.associate { p(it) to it[2] },
+                    givens = parsedGivens,
                     inequalities = g.inequalities.map { p(it.lo) to p(it.hi) },
-                    dots = g.dots.map { p(it[0]) to p(it[1]) },
-                    cages = g.cages.map { Cage(it.cells.map(::p).toSet(), it.total) },
+                    dots = g.dots.map { d ->
+                        require(d.size >= 2) { "dot needs two positions, got $d" }
+                        p(d[0]) to p(d[1])
+                    },
+                    cages = g.cages.map { c ->
+                        require(c.cells.isNotEmpty()) { "cage ${c.total} has no cells" }
+                        Cage(c.cells.map(::p).toSet(), c.total)
+                    },
                     equations = g.equations.map { e ->
+                        require(
+                            e.operands.isNotEmpty() && e.total.isNotEmpty() &&
+                                e.operands.all { it.isNotEmpty() }
+                        ) {
+                            "equation needs non-empty operands and a total"
+                        }
                         Equation(e.operands.map { op -> op.map(::p) }, e.total.map(::p))
                     },
                     diagonals = g.diagonals,
@@ -191,7 +227,11 @@ object PuzzleLoader {
     /** solution.json (emitted by :core:solveSuper) -> cell values by position. */
     fun loadSolution(text: String): Map<Pos, Int> {
         val obj = json.decodeFromString<SolutionJson>(text)
-        return obj.cells.associate { p(it) to it[2] }
+        return obj.cells.associate { cell ->
+            require(cell.size >= 3) { "solution cell needs [x,y,value], got $cell" }
+            require(cell[2] in 1..9) { "solution value out of range 1..9: $cell" }
+            p(cell) to cell[2]
+        }
     }
 
     /** Display name stored in a puzzle file's meta section. */

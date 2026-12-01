@@ -75,6 +75,8 @@ fun NormalScreen(
                     val loaded = PracticeStore.create(context, classic)
                     refresh()
                     onPlay(loaded.id)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                     genError = "Couldn't generate a puzzle. Try again."
                 } finally {

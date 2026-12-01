@@ -61,6 +61,12 @@ object SaveStore {
             if (s.values.size != cols * rows || s.notes.size != cols * rows) {
                 return@runCatching null
             }
+            if (s.values.any { it !in 0..9 } ||
+                s.notes.any { it !in 0..1023 } ||
+                s.corner.any { it !in 0..1023 }
+            ) {
+                return@runCatching null
+            }
             val corner = if (s.corner.size == cols * rows) s.corner.toIntArray()
             else IntArray(cols * rows)
             BoardData(s.values.toIntArray(), s.notes.toIntArray(), corner, s.seconds)
@@ -82,6 +88,12 @@ object SaveStore {
         runCatching {
             val s = json.decodeFromString<PracticeSave>(f.readText())
             if (s.puzzle.size != 81 || s.values.size != 81 || s.notes.size != 81) {
+                return@runCatching null
+            }
+            if (s.puzzle.any { it !in 0..9 } ||
+                s.values.any { it !in 0..9 } ||
+                s.notes.any { it !in 0..1023 }
+            ) {
                 return@runCatching null
             }
             PracticeLoaded(

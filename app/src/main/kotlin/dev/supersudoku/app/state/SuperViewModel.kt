@@ -142,15 +142,40 @@ class SuperViewModel(app: Application) : AndroidViewModel(app), BoardPlayground 
 
     private var saveJob: Job? = null
     private var loadedKey: String? = null
+    private var requestedKey: String? = null
+    private var lastSource: PuzzleSource? = null
+
+    /** Non-null when the requested puzzle could not be read; UI offers Retry/Back. */
+    var loadError by mutableStateOf<String?>(null)
+        private set
 
     /** Load once (idempotent per source key); UI shows a spinner until done. */
     fun ensureLoaded(source: PuzzleSource) {
+        lastSource = source
         val key = sourceKey(source)
-        if (loadedKey != null) return
-        loadedKey = key
+        if (_puzzle.value != null || loadedKey == key || requestedKey == key) return
+        requestedKey = key
+        loadError = null
         viewModelScope.launch {
-            loadSource(source)
+            try {
+                loadSource(source)
+                if (_puzzle.value != null) loadedKey = key
+                else loadError = "Couldn't load this puzzle. The file may be missing or corrupt."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loadError = "Couldn't load this puzzle: ${e.message ?: "unreadable file"}"
+            }
         }
+    }
+
+    /** Retry the last source after a load failure. */
+    fun retryLoad() {
+        val source = lastSource ?: return
+        loadError = null
+        requestedKey = null
+        loadedKey = null
+        ensureLoaded(source)
     }
 
     /**
@@ -158,15 +183,27 @@ class SuperViewModel(app: Application) : AndroidViewModel(app), BoardPlayground 
      * Used by actions like Restart that must not touch an unloaded board.
      */
     fun whenReady(source: PuzzleSource, block: () -> Unit) {
+        lastSource = source
         val key = sourceKey(source)
         if (loadedKey == key && ::board.isInitialized) {
             block()
             return
         }
-        loadedKey = key
+        requestedKey = key
+        loadError = null
         viewModelScope.launch {
-            loadSource(source)
-            if (::board.isInitialized) block()
+            var loaded = false
+            try {
+                loadSource(source)
+                loaded = _puzzle.value != null
+                if (loaded) loadedKey = key
+                else loadError = "Couldn't load this puzzle. The file may be missing or corrupt."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                loadError = "Couldn't load this puzzle: ${e.message ?: "unreadable file"}"
+            }
+            if (loaded && ::board.isInitialized) block()
         }
     }
 
@@ -186,13 +223,15 @@ class SuperViewModel(app: Application) : AndroidViewModel(app), BoardPlayground 
 
     private suspend fun loadBundled() {
         val assets = getApplication<Application>().assets
-        val text = assets.open("puzzle.json").bufferedReader().use { it.readText() }
-        val p = PuzzleLoader.load(text)
-        solution = runCatching {
-            PuzzleLoader.loadSolution(
+        val (text, solutionText) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val p = assets.open("puzzle.json").bufferedReader().use { it.readText() }
+            val s = runCatching {
                 assets.open("solution.json").bufferedReader().use { it.readText() }
-            )
-        }.getOrNull()
+            }.getOrNull()
+            p to s
+        }
+        val p = PuzzleLoader.load(text)
+        solution = solutionText?.let { runCatching { PuzzleLoader.loadSolution(it) }.getOrNull() }
         saveName = "super_save.json"
         finishLoad(p)
     }
@@ -212,6 +251,7 @@ class SuperViewModel(app: Application) : AndroidViewModel(app), BoardPlayground 
     }
 
     private suspend fun finishLoad(p: SuperPuzzle) {
+        loadError = null
         val (w, h) = p.boardSize()
         boardCols = w
         boardRows = h
@@ -243,11 +283,17 @@ class SuperViewModel(app: Application) : AndroidViewModel(app), BoardPlayground 
     override fun touch() {
         boardVersion++
         saveJob?.cancel()
+        if (!::board.isInitialized) return
+        // Snapshot before the debounce: the live arrays may mutate while the
+        // coroutine is waiting, which used to persist a torn state.
+        val values = board.value.copyOf()
+        val notes = board.notes.copyOf()
+        val corner = board.corner.copyOf()
+        val seconds = playSeconds
+        val name = saveName
         saveJob = viewModelScope.launch {
             delay(400)
-            SaveStore.saveBoard(
-                getApplication(), saveName, board.value, board.notes, board.corner, playSeconds
-            )
+            SaveStore.saveBoard(getApplication(), name, values, notes, corner, seconds)
         }
     }
 

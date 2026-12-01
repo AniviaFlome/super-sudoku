@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -84,7 +84,7 @@ fun SingleBoardScreen(
     LaunchedEffect(popupFor) {
         if (popupFor == null) runCatching { focus.requestFocus() }
     }
-    rememberGameClock(vm)
+    GameClock(vm)
     Column(
         Modifier.fillMaxSize().background(BoardColors.bg)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -98,7 +98,7 @@ fun SingleBoardScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, "Back", tint = BoardColors.given)
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = BoardColors.given)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -128,7 +128,10 @@ fun SingleBoardScreen(
         vm.boardVersion
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(BoardColors.bg)) {
             val wide = maxWidth > maxHeight && (maxWidth > 600.dp || maxHeight < 500.dp)
-            if (!vm.ready) {
+            val loadError = vm.loadError
+            if (loadError != null) {
+                LoadErrorPanel(loadError, onBack = onBack, onRetry = { vm.retryLoad() })
+            } else if (!vm.ready) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }

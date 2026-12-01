@@ -21,6 +21,11 @@ interface SingleBoardVm : BoardPlayground {
     val boardVersion: Int
     val ready: Boolean
     val grid: GridDef
+    /** Non-null when the requested game could not be loaded. */
+    val loadError: String? get() = null
+
+    /** Retry the failed load; no-op for view-models without a retry path. */
+    fun retryLoad() {}
     fun canUndo(): Boolean
     fun canRedo(): Boolean
     override fun undo(): Boolean
@@ -103,6 +108,8 @@ class StandaloneViewModel(app: Application) : AndroidViewModel(app), SingleBoard
 
     override var ready by mutableStateOf(false)
         private set
+    override var loadError by mutableStateOf<String?>(null)
+        private set
     override lateinit var grid: GridDef
         private set
 
@@ -122,29 +129,32 @@ class StandaloneViewModel(app: Application) : AndroidViewModel(app), SingleBoard
         gridId = id
         viewModelScope.launch {
             val loaded = StandaloneStore.load(getApplication(), id)
-            if (loaded != null) {
-                grid = loaded.grid
-                title = loaded.grid.name
-                solution = loaded.solution
-                saveName = loaded.saveName
-                loaded.givens.forEachIndexed { i, v ->
-                    if (v != 0) {
-                        board.value[i] = v
-                        board.given[i] = true
-                    }
+            if (loaded == null) {
+                loadError = "Couldn't load this puzzle. The file may be missing or corrupt."
+                boardVersion++
+                return@launch
+            }
+            grid = loaded.grid
+            title = loaded.grid.name
+            solution = loaded.solution
+            saveName = loaded.saveName
+            loaded.givens.forEachIndexed { i, v ->
+                if (v != 0) {
+                    board.value[i] = v
+                    board.given[i] = true
                 }
-                SaveStore.loadBoard(getApplication(), saveName, 9, 9)?.let { data ->
-                    data.values.copyInto(board.value)
-                    data.notes.copyInto(board.notes)
-                    data.corner.copyInto(board.corner)
-                    playSeconds = data.seconds
-                }
-                // Re-assert givens (repairs stale saves).
-                loaded.givens.forEachIndexed { i, v ->
-                    if (v != 0) {
-                        board.value[i] = v
-                        board.given[i] = true
-                    }
+            }
+            SaveStore.loadBoard(getApplication(), saveName, 9, 9)?.let { data ->
+                data.values.copyInto(board.value)
+                data.notes.copyInto(board.notes)
+                data.corner.copyInto(board.corner)
+                playSeconds = data.seconds
+            }
+            // Re-assert givens (repairs stale saves).
+            loaded.givens.forEachIndexed { i, v ->
+                if (v != 0) {
+                    board.value[i] = v
+                    board.given[i] = true
                 }
             }
             ready = true
@@ -155,17 +165,20 @@ class StandaloneViewModel(app: Application) : AndroidViewModel(app), SingleBoard
     override fun touch() {
         boardVersion++
         saveJob?.cancel()
+        // Snapshot before the debounce so a later edit cannot tear this save.
+        val values = board.value.copyOf()
+        val notes = board.notes.copyOf()
+        val corner = board.corner.copyOf()
+        val seconds = playSeconds
+        val game = gameId
+        val grid = gridId
+        val name = saveName
         saveJob = viewModelScope.launch {
             delay(400)
-            val game = gameId
             if (game != null) {
-                VariantGames.save(
-                    getApplication(), game, board.value, board.notes, board.corner, playSeconds
-                )
-            } else if (gridId != null && saveName.isNotEmpty()) {
-                SaveStore.saveBoard(
-                    getApplication(), saveName, board.value, board.notes, board.corner, playSeconds
-                )
+                VariantGames.save(getApplication(), game, values, notes, corner, seconds)
+            } else if (grid != null && name.isNotEmpty()) {
+                SaveStore.saveBoard(getApplication(), name, values, notes, corner, seconds)
             }
         }
     }
@@ -177,23 +190,26 @@ class StandaloneViewModel(app: Application) : AndroidViewModel(app), SingleBoard
         viewModelScope.launch {
             val entry = VariantGames.load(getApplication(), id)
             val template = entry?.let { StandaloneStore.load(getApplication(), it.gridId) }
-            if (entry != null && template != null) {
-                grid = template.grid
-                title = template.grid.name
-                solution = template.solution
-                entry.givens.forEachIndexed { i, v ->
-                    if (v != 0) {
-                        board.value[i] = v
-                        board.given[i] = true
-                    }
-                }
-                entry.values.forEachIndexed { i, v ->
-                    if (!board.given[i]) board.value[i] = v
-                }
-                entry.notes.copyInto(board.notes)
-                entry.corner.copyInto(board.corner)
-                playSeconds = entry.seconds
+            if (entry == null || template == null) {
+                loadError = "Couldn't load this game. The file may be missing or corrupt."
+                boardVersion++
+                return@launch
             }
+            grid = template.grid
+            title = template.grid.name
+            solution = template.solution
+            entry.givens.forEachIndexed { i, v ->
+                if (v != 0) {
+                    board.value[i] = v
+                    board.given[i] = true
+                }
+            }
+            entry.values.forEachIndexed { i, v ->
+                if (!board.given[i]) board.value[i] = v
+            }
+            entry.notes.copyInto(board.notes)
+            entry.corner.copyInto(board.corner)
+            playSeconds = entry.seconds
             ready = true
             boardVersion++
         }
@@ -201,6 +217,20 @@ class StandaloneViewModel(app: Application) : AndroidViewModel(app), SingleBoard
 
     override fun canUndo() = undo.canUndo()
     override fun canRedo() = undo.canRedo()
+
+    override fun retryLoad() {
+        val grid = gridId
+        val game = gameId
+        gridId = null
+        gameId = null
+        loadError = null
+        ready = false
+        boardVersion++
+        when {
+            game != null -> ensureGame(game)
+            grid != null -> ensureGrid(grid)
+        }
+    }
     override fun undo() = undo.undo().also { if (it) touch() }
     override fun redo() = undo.redo().also { if (it) touch() }
 

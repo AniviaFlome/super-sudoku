@@ -55,6 +55,8 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app), BoardPlaygrou
     var difficulty by mutableStateOf(Difficulty.MEDIUM)
     override var ready by mutableStateOf(false)
         private set
+    override var loadError by mutableStateOf<String?>(null)
+        private set
 
     private var entryId: String? = null
 
@@ -93,21 +95,24 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app), BoardPlaygrou
         entryId = id
         viewModelScope.launch {
             val loaded = PracticeStore.load(getApplication(), id)
-            if (loaded != null) {
-                difficulty = loaded.difficulty
-                loaded.puzzle.forEachIndexed { i, v ->
-                    if (v != 0) {
-                        board.value[i] = v
-                        board.given[i] = true
-                    }
-                }
-                loaded.values.forEachIndexed { i, v ->
-                    if (!board.given[i]) board.value[i] = v
-                }
-                loaded.notes.copyInto(board.notes)
-                loaded.corner.copyInto(board.corner)
-                playSeconds = loaded.seconds
+            if (loaded == null) {
+                loadError = "Couldn't load this puzzle. The file may be missing or corrupt."
+                boardVersion++
+                return@launch
             }
+            difficulty = loaded.difficulty
+            loaded.puzzle.forEachIndexed { i, v ->
+                if (v != 0) {
+                    board.value[i] = v
+                    board.given[i] = true
+                }
+            }
+            loaded.values.forEachIndexed { i, v ->
+                if (!board.given[i]) board.value[i] = v
+            }
+            loaded.notes.copyInto(board.notes)
+            loaded.corner.copyInto(board.corner)
+            playSeconds = loaded.seconds
             ready = true
             boardVersion++
         }
@@ -117,9 +122,14 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app), BoardPlaygrou
         boardVersion++
         val id = entryId ?: return
         saveJob?.cancel()
+        // Snapshot before the debounce so a later edit cannot tear this save.
+        val values = board.value.copyOf()
+        val notes = board.notes.copyOf()
+        val corner = board.corner.copyOf()
+        val seconds = playSeconds
         saveJob = viewModelScope.launch {
             delay(400)
-            PracticeStore.save(getApplication(), id, board.value, board.notes, board.corner, playSeconds)
+            PracticeStore.save(getApplication(), id, values, notes, corner, seconds)
         }
     }
 
@@ -142,6 +152,15 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app), BoardPlaygrou
     override fun redo() = undo.redo().also { if (it) touch() }
     override fun canUndo() = undo.canUndo()
     override fun canRedo() = undo.canRedo()
+
+    override fun retryLoad() {
+        val id = entryId ?: return
+        entryId = null
+        loadError = null
+        ready = false
+        boardVersion++
+        ensureEntry(id)
+    }
 
     /** Cells to flag red under the current mistake mode. */
     override fun flaggedCells(mode: MistakeMode): Set<Pos> = when (mode) {

@@ -17,6 +17,12 @@ jobs:
       - name: Core unit tests
         run: ./gradlew :core:test --no-daemon
 
+      - name: App unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon
+
       - name: Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
 

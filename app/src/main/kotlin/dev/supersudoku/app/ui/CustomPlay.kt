@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -94,7 +94,7 @@ fun ScreenHeader(title: String, onBack: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(Icons.Filled.ArrowBack, "Back", tint = BoardColors.given)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = BoardColors.given)
         }
         Text(title, style = MaterialTheme.typography.titleMedium, color = BoardColors.given)
     }
@@ -127,6 +127,8 @@ fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) { onImported(id) }
             } catch (e: PenpaImportError) {
                 error = e.message
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = "Import failed: ${e.message}"
             } finally {
@@ -169,9 +171,14 @@ fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         ) {
             Text(if (busy) "Importing…" else "Import")
         }
-        if (error != null) {
+        val message = error
+        if (message != null) {
             Spacer(Modifier.height(12.dp))
-            Text(error!!, color = BoardColors.conflictFg, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                message,
+                color = BoardColors.conflictFg,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }

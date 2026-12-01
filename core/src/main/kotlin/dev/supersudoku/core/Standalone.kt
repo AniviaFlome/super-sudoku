@@ -17,7 +17,11 @@ object StandaloneLoader {
     fun load(text: String): Map<String, Map<Pos, Int>> {
         val dto = json.decodeFromString<Doc>(text)
         return dto.grids.associate { e ->
-            e.id to e.givens.associate { Pos(it[0], it[1]) to it[2] }
+            e.id to e.givens.associate { g ->
+                require(g.size >= 3) { "given needs [x,y,value], got $g" }
+                require(g[2] in 1..9) { "given value out of range 1..9: $g" }
+                Pos(g[0], g[1]) to g[2]
+            }
         }
     }
 }

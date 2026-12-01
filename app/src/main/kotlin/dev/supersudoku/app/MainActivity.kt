@@ -118,8 +118,11 @@ class MainActivity : ComponentActivity() {
                 val superVm: SuperViewModel = viewModel()
                 val scope = rememberCoroutineScope()
                 // Current generated map (null = Original); re-read on navigation.
-                val currentMapId = remember(screenTag, mapsTick) {
-                    SuperStore.currentMapId(applicationContext)
+                var currentMapId by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(mapsTick) {
+                    currentMapId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        SuperStore.currentMapId(applicationContext)
+                    }
                 }
                 // Customs parsing is file I/O: load async so navigation never janks.
                 var customs by remember { mutableStateOf<List<CustomStore.Entry>>(emptyList()) }
@@ -136,16 +139,24 @@ class MainActivity : ComponentActivity() {
                     generating = true
                     genError = null
                     scope.launch {
-                        val entry = SuperStore.createMap(applicationContext, mapDifficulty)
-                        generating = false
-                        if (entry == null) {
-                            genError = "Couldn't mint a fresh map — every safe removal broke " +
-                                "uniqueness. Try again, or Restart the Original."
-                        } else {
-                            mapsTick++
-                            superFocus = null
-                            superFocusNonce++
-                            after(entry.id)
+                        try {
+                            val entry = SuperStore.createMap(applicationContext, mapDifficulty)
+                            if (entry == null) {
+                                genError = "Couldn't mint a fresh map — every safe removal broke " +
+                                    "uniqueness. Try again, or Restart the Original."
+                            } else {
+                                mapsTick++
+                                currentMapId = entry.id
+                                superFocus = null
+                                superFocusNonce++
+                                after(entry.id)
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            genError = "Couldn't mint a fresh map: ${e.message ?: "storage error"}"
+                        } finally {
+                            generating = false
                         }
                     }
                 }
@@ -244,19 +255,26 @@ class MainActivity : ComponentActivity() {
                                 generating = true
                                 genError = null
                                 scope.launch {
-                                    val entry = VariantGames.create(
-                                        applicationContext, variantGrid, mapDifficulty
-                                    )
-                                    generating = false
-                                    if (entry == null) {
-                                        genError = "Couldn't mint a fresh game — every safe removal broke " +
-                                            "uniqueness. Try again."
-                                    } else {
-                                        vgTick++
-                                        standaloneId = variantGrid
-                                        standaloneGame = entry.id
-                                        standaloneReturn = "variantgames"
-                                        screenTag = "standalone"
+                                    try {
+                                        val entry = VariantGames.create(
+                                            applicationContext, variantGrid, mapDifficulty
+                                        )
+                                        if (entry == null) {
+                                            genError = "Couldn't mint a fresh game — every safe removal broke " +
+                                                "uniqueness. Try again."
+                                        } else {
+                                            vgTick++
+                                            standaloneId = variantGrid
+                                            standaloneGame = entry.id
+                                            standaloneReturn = "variantgames"
+                                            screenTag = "standalone"
+                                        }
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        genError = "Couldn't mint a fresh game: ${e.message ?: "storage error"}"
+                                    } finally {
+                                        generating = false
                                     }
                                 }
                             }
@@ -315,7 +333,12 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         onBack = { screenTag = "home" },
                         onPlayOriginal = {
-                            SuperStore.setCurrentMapId(applicationContext, null)
+                            currentMapId = null
+                            scope.launch {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    SuperStore.setCurrentMapId(applicationContext, null)
+                                }
+                            }
                             superFocus = null
                             superFocusNonce++
                             screenTag = "super"
@@ -324,7 +347,12 @@ class MainActivity : ComponentActivity() {
                             superVm.whenReady(PuzzleSource.Bundled) { superVm.resetBoard() }
                         },
                         onPlayMap = { id ->
-                            SuperStore.setCurrentMapId(applicationContext, id)
+                            currentMapId = id
+                            scope.launch {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    SuperStore.setCurrentMapId(applicationContext, id)
+                                }
+                            }
                             superFocus = null
                             superFocusNonce++
                             screenTag = "super"

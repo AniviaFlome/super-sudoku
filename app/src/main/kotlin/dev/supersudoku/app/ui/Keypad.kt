@@ -23,8 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NorthEast
-import androidx.compose.material.icons.filled.Redo
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -205,7 +205,7 @@ private fun PadGrid(
                         onClick = onSelectValue,
                     )
                     ToolCell(
-                        icon = Icons.Filled.Undo,
+                        icon = Icons.AutoMirrored.Filled.Undo,
                         description = "Undo",
                         enabled = canUndo,
                         onClick = onUndo,
@@ -221,7 +221,7 @@ private fun PadGrid(
                         onClick = onToggleNotes,
                     )
                     ToolCell(
-                        icon = Icons.Filled.Redo,
+                        icon = Icons.AutoMirrored.Filled.Redo,
                         description = "Redo",
                         enabled = canRedo,
                         onClick = onRedo,

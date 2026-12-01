@@ -31,6 +31,10 @@ class PenpaImportError(message: String) : Exception(message)
 object PenpaImport {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** Untrusted-boundary limits: a shared URL must not be able to exhaust memory. */
+    private const val MAX_PAYLOAD_CHARS = 8 * 1024 * 1024
+    private const val MAX_INFLATED_BYTES = 16 * 1024 * 1024
+
     // compression substitutions (applied in reverse, like penpa load())
     private val compressSub = listOf(
         "z" to "zZ", "\"qa\"" to "z9", "\"pu_q\"" to "zQ", "\"pu_a\"" to "zA",
@@ -58,7 +62,11 @@ object PenpaImport {
     fun decodeUrl(url: String): Decoded {
         val m = Regex("#m=\\w+&p=([A-Za-z0-9+/=_-]+)").find(url)
             ?: throw PenpaImportError("no penpa puzzle payload (p=) in URL")
-        var s = m.groupValues[1].replace('-', '+').replace('_', '/')
+        val payload = m.groupValues[1]
+        if (payload.length > MAX_PAYLOAD_CHARS) {
+            throw PenpaImportError("payload too large (${payload.length} chars)")
+        }
+        var s = payload.replace('-', '+').replace('_', '/')
         s += "=".repeat((4 - s.length % 4) % 4)
         val raw = try {
             Base64.getDecoder().decode(s)
@@ -67,6 +75,8 @@ object PenpaImport {
         }
         val text = try {
             inflateRaw(raw).toString(Charsets.UTF_8)
+        } catch (e: PenpaImportError) {
+            throw e
         } catch (e: Exception) {
             throw PenpaImportError("zlib inflate failed: ${e.message}")
         }
@@ -82,7 +92,9 @@ object PenpaImport {
             ?: throw PenpaImportError("bad header: ${lines[0].take(40)}")
         val rows = hdr.getOrNull(2)?.toIntOrNull()
             ?: throw PenpaImportError("bad header: ${lines[0].take(40)}")
-        if (cols > 60 || rows > 60) throw PenpaImportError("canvas too large (${cols}x$rows)")
+        if (cols !in 1..60 || rows !in 1..60) {
+            throw PenpaImportError("canvas size out of range (${cols}x$rows)")
+        }
         val title = hdr.getOrNull(15)?.removePrefix("Title: ")?.trim().orEmpty()
         if (lines.size < 15) throw PenpaImportError("truncated payload (${lines.size} lines)")
         val question = try {
@@ -103,15 +115,23 @@ object PenpaImport {
         inf.setInput(data)
         val out = ByteArrayOutputStream()
         val buf = ByteArray(65536)
-        while (!inf.finished()) {
-            val n = inf.inflate(buf)
-            if (n == 0) {
-                if (inf.needsInput()) break
-                throw IllegalStateException("inflate stalled")
+        try {
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0) {
+                    if (inf.needsInput()) break
+                    throw IllegalStateException("inflate stalled")
+                }
+                if (out.size() > MAX_INFLATED_BYTES - n) {
+                    throw PenpaImportError(
+                        "inflated payload too large (> $MAX_INFLATED_BYTES bytes)"
+                    )
+                }
+                out.write(buf, 0, n)
             }
-            out.write(buf, 0, n)
+        } finally {
+            inf.end()
         }
-        inf.end()
         return out.toByteArray()
     }
 
@@ -333,7 +353,9 @@ object PenpaImport {
                 .map { (_, cl) ->
                     val set = cl.toSet()
                     val tot = totals.entries.firstOrNull { (pp, _) -> pp in set }?.value
-                        ?: throw PenpaImportError("killer cage without a total near ${cl.first()}")
+                        ?: throw PenpaImportError(
+                            "killer cage without a total near ${cl.firstOrNull() ?: "unknown"}"
+                        )
                     Cage(set, tot)
                 }
             val surfHere = surfaces.filter { (pp, _) -> r.contains(pp) }
@@ -356,7 +378,7 @@ object PenpaImport {
                 else -> Variant.CLASSIC
             }
             Built(r, rg, ri, rd, rcages, equations, groups ?: emptyList(),
-                if (irregular) regions!! else emptyList(), hasDiags, variant)
+                if (irregular) regions.orEmpty() else emptyList(), hasDiags, variant)
         }
         // pass 2: re-home shared inequalities/dots to matching-variant rects
         // (e.g. overlap dots belong to the Consecutive grid, not its neighbours)

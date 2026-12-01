@@ -60,4 +60,20 @@ class BoardUndoTest {
         assertFalse(b.toggleNote(0, 0, 1))
         assertEquals(5, b.get(0, 0))
     }
+
+    @Test
+    fun undoAndRedoStacksRespectTheCap() {
+        val b = PlayBoard(9, 9)
+        val undo = UndoStack(b, cap = 5)
+        for (i in 0 until 10) {
+            undo.checkpoint()
+            b.enterDigit(0, 0, i % 9 + 1)
+        }
+        var undone = 0
+        while (undo.undo()) undone++
+        assertEquals(5, undone)
+        var redone = 0
+        while (undo.redo()) redone++
+        assertEquals(5, redone)
+    }
 }

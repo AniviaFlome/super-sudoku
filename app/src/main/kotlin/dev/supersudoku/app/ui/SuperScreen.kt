@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -116,7 +116,7 @@ fun SuperBoardContent(
     var popupFor by remember { mutableStateOf<Pos?>(null) }
     val focus = rememberBoardFocus()
     // Ticks playSeconds once per second and flushes the save on exit.
-    rememberGameClock(vm)
+    GameClock(vm)
     // Dialogs steal keyboard focus; hand it back on dismiss.
     LaunchedEffect(popupFor) {
         if (popupFor == null) runCatching { focus.requestFocus() }
@@ -131,8 +131,13 @@ fun SuperBoardContent(
         val wide = maxWidth > maxHeight && (maxWidth > 600.dp || maxHeight < 500.dp)
         val p = puzzle
         if (p == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+            val loadError = vm.loadError
+            if (loadError != null) {
+                LoadErrorPanel(loadError, onBack = onBack, onRetry = { vm.retryLoad() })
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
             }
         } else {
             @Suppress("UNUSED_EXPRESSION")
@@ -223,7 +228,7 @@ private fun SuperTopBar(
     ) {
         IconButton(onClick = {
             if (vm.focusGridId != null) vm.focusGridId = null else onBack()
-        }) { Icon(Icons.Filled.ArrowBack, "Back", tint = BoardColors.given) }
+        }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = BoardColors.given) }
         Column(Modifier.weight(1f)) {
             Text(
                 "Super Sudoku",
