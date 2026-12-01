@@ -1,7 +1,7 @@
 [versions]
 agp = "8.5.2"
 kotlin = "2.0.21"
-serialization = "1.7.3"
+serialization = "1.13.0"
 junit = "4.13.2"
 composeBom = "2024.10.01"
 coreKtx = "1.13.1"
