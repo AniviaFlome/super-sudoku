@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.3 — 2026-12-01
+
+- Fixed crashes and endless loading when a saved game or imported puzzle file was missing or corrupt; these now show an error with Retry/Back.
+- Hardened save loading: corrupt or restored files with invalid digits or marks are ignored instead of being written to the board.
+- Fixed imported puzzles with non-zero grid origins losing givens or using a too-small board.
+- Bounded Penpa+ import size so an oversized or malicious link cannot exhaust memory.
+- Fixed generated maps getting stuck when a variant grid had fewer than six template givens.
+- Fixed unbounded undo/redo memory in long games.
+- Corrupt settings and theme files are now replaced instead of crashing the app.
+- The map library no longer re-parses the bundled puzzle once per map.
+
 ## 1.1.2 — 2026-10-05
 
 - Fixed generators producing only 2-3 distinct maps: generation shuffles were seeded with the current millisecond, so rapid taps produced identical puzzles (and identical file ids overwrote each other). Generation now uses unseeded randomness and unique ids, so every new map/game is distinct.
