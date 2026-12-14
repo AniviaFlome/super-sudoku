@@ -5,6 +5,22 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      kotlin-and-androidx:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "org.jetbrains.kotlinx:*"
+          - "androidx.*"
+    ignore:
+      # Requires AGP 9 built-in Kotlin + Gradle 9 migration.
+      - dependency-name: "com.android.application"
+        versions: [">= 9.0.0"]
+      # Paired with AGP 9 migration.
+      - dependency-name: "gradle-wrapper"
+        versions: [">= 9.0.0"]
+      # Compose BOM 2026.08.00+ requires compileSdk 37 and AGP 9.1.0+.
+      - dependency-name: "androidx.compose:compose-bom"
+        versions: [">= 2026.08.00"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -3,7 +3,7 @@ name: Android instrumentation
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 4 * * *"
+    - cron: "23 4 * * *"
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Set up JDK + Android SDK
         uses: ./.github/actions/setup
@@ -32,4 +32,21 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon
+          script: |
+            bash -eo pipefail -c '
+              for attempt in 1 2 3; do
+                set +e
+                ./gradlew :app:connectedDebugAndroidTest --no-daemon 2>&1 | tee /tmp/gradle-test.log
+                status=${PIPESTATUS[0]}
+                set -e
+                if [ "$status" -eq 0 ]; then
+                  exit 0
+                fi
+                if [ "$attempt" -lt 3 ] && grep -qE "status code 429|Could not resolve all files" /tmp/gradle-test.log; then
+                  echo "Transient dependency resolution error (attempt $attempt/3); retrying in $((attempt * 15))s..."
+                  sleep $((attempt * 15))
+                else
+                  exit "$status"
+                fi
+              done
+            '
