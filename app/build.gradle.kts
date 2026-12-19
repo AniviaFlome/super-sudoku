@@ -88,12 +88,6 @@ kotlin {
     }
 }
 
-// androidx.test 1.6.x needs tracing 1.1.0, but the Compose BOM pins 1.0.0
-// (strict constraint). Force the newer tracing: tiny stable lib, safe bump.
-configurations.configureEach {
-    resolutionStrategy.force("androidx.tracing:tracing:1.1.0")
-}
-
 dependencies {
     implementation(project(":core"))
     val composeBom = platform(libs.compose.bom)
