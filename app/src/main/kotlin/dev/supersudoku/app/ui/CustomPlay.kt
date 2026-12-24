@@ -114,17 +114,19 @@ fun ImportScreen(onBack: () -> Unit, onImported: (String) -> Unit) {
         if (text.isEmpty() || busy) return
         busy = true
         error = null
-        scope.launch(Dispatchers.Default) {
+        scope.launch {
             try {
-                val imported = PenpaImport.import(text)
-                val puzzle = imported.puzzle.normalized()
-                val dx = imported.puzzle.grids.minOf { it.x }
-                val dy = imported.puzzle.grids.minOf { it.y }
-                val sol = imported.solution?.mapKeys { (p, _) -> Pos(p.x - dx, p.y - dy) }
-                val name = if (puzzle.grids.size == 1) puzzle.grids[0].name
-                else "Imported (${puzzle.grids.size} grids)"
-                val id = CustomStore.save(context, puzzle, name, sol)
-                withContext(kotlinx.coroutines.Dispatchers.Main) { onImported(id) }
+                val id = withContext(Dispatchers.Default) {
+                    val imported = PenpaImport.import(text)
+                    val puzzle = imported.puzzle.normalized()
+                    val dx = imported.puzzle.grids.minOf { it.x }
+                    val dy = imported.puzzle.grids.minOf { it.y }
+                    val sol = imported.solution?.mapKeys { (p, _) -> Pos(p.x - dx, p.y - dy) }
+                    val name = if (puzzle.grids.size == 1) puzzle.grids[0].name
+                    else "Imported (${puzzle.grids.size} grids)"
+                    CustomStore.save(context, puzzle, name, sol)
+                }
+                onImported(id)
             } catch (e: PenpaImportError) {
                 error = e.message
             } catch (e: kotlinx.coroutines.CancellationException) {

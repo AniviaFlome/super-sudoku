@@ -1,10 +1,12 @@
 package dev.supersudoku.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import org.junit.After
 import org.junit.Rule
 
 /**
@@ -19,27 +21,27 @@ open class E2eHelpers {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
 
+    @After
+    fun settleBeforeTeardown() {
+        compose.waitForIdle()
+    }
+
     fun waitForTag(tag: String, timeoutMs: Long = 15_000) {
         compose.waitUntil(timeoutMillis = timeoutMs) {
-            try {
-                compose.onNodeWithTag(tag, useUnmergedTree = true).assertExists()
-                true
-            } catch (_: AssertionError) {
-                false
-            }
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
+        compose.waitForIdle()
     }
 
     fun waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 15_000) {
         compose.waitUntil(timeoutMillis = timeoutMs) {
-            try {
-                compose.onNodeWithText(text, substring = substring, useUnmergedTree = true)
-                    .assertExists()
-                true
-            } catch (_: AssertionError) {
-                false
-            }
+            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
         }
+        compose.waitForIdle()
     }
 
     /** Home -> Super maps library. */

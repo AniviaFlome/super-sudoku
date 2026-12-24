@@ -20,6 +20,7 @@ android {
         versionCode = 8
         versionName = "1.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments["clearPackageData"] = "true"
     }
 
     // Release key location: local.properties (developer machine) or
@@ -79,6 +80,7 @@ android {
     }
     testOptions {
         animationsDisabled = true
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
     }
 }
 
@@ -115,4 +117,5 @@ dependencies {
     androidTestImplementation(libs.test.rules)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.compose.ui:ui-tooling")
+    androidTestUtil(libs.test.orchestrator)
 }
