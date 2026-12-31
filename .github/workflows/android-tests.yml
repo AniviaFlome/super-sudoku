@@ -2,8 +2,6 @@ name: Android instrumentation
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "23 4 * * *"
 
 permissions:
   contents: read
@@ -32,11 +30,12 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           script: bash .github/scripts/run-connected-tests.sh
 
       - name: Upload instrumentation test report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-test-report
           path: app/build/reports/androidTests/connected/

@@ -80,12 +80,7 @@ class MistakeFlagsDeviceTest : E2eHelpers() {
     fun conflictsMode_flagsDuplicates() {
         pinMistakeModeConflicts()
 
-        openVariants()
-        waitForText("Each variant as its own", substring = true)
-        Thread.sleep(800)
-        compose.onAllNodesWithText("Sudoku", substring = true, useUnmergedTree = true)[0]
-            .performClick()
-        waitForText("New", substring = true, timeoutMs = 30_000)
+        openFirstVariantGames(timeoutMs = 30_000)
         compose.onNodeWithText("New", substring = true, useUnmergedTree = true).performClick()
         waitForTag("singleBoard", timeoutMs = 120_000)
 

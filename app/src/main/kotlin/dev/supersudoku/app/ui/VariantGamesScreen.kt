@@ -33,8 +33,10 @@ fun VariantGamesScreen(
     var original by remember { mutableStateOf<StandaloneStore.Entry?>(null) }
 
     LaunchedEffect(gridId, refreshTick) {
-        games = VariantGames.list(context, gridId)
-        original = StandaloneStore.list(context).firstOrNull { it.gridId == gridId }
+        val loadedGames = VariantGames.list(context, gridId)
+        val loadedOriginal = StandaloneStore.list(context).firstOrNull { it.gridId == gridId }
+        games = loadedGames
+        original = loadedOriginal
     }
 
     fun progressText(filled: Int, fillable: Int, solved: Boolean): String {

@@ -1,9 +1,7 @@
 package dev.supersudoku.app
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Test
@@ -35,18 +33,7 @@ class KeypadTest : E2eHelpers() {
 
     @Test
     fun tappingDigitsOnStandalone_doesNotCrash() {
-        openVariants()
-        Thread.sleep(1000)
-        val nodes = compose.onAllNodesWithText("Sudoku", substring = true, useUnmergedTree = true)
-        try {
-            nodes[1].performClick()
-        } catch (_: Exception) {
-            nodes[0].performClick()
-        }
-        waitForText("Original", substring = true)
-        compose.onNodeWithText("Original", substring = true, useUnmergedTree = true)
-            .performClick()
-        waitForTag("singleBoard", timeoutMs = 20_000)
+        openStandaloneOriginal()
         for (d in listOf(2, 4, 7)) {
             compose.onNodeWithTag("digit_$d").performClick()
         }

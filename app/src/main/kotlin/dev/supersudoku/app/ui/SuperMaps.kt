@@ -32,8 +32,10 @@ fun SuperMapsScreen(
     var original by remember { mutableStateOf<SuperStore.PuzzleDetail?>(null) }
 
     LaunchedEffect(refreshTick) {
-        maps = SuperStore.listMaps(context)
-        original = SuperStore.detail(context, "bundled")
+        val loadedMaps = SuperStore.listMaps(context)
+        val loadedOriginal = SuperStore.detail(context, "bundled")
+        maps = loadedMaps
+        original = loadedOriginal
     }
 
     val orig = original

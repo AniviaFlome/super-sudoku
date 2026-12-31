@@ -44,11 +44,21 @@ open class E2eHelpers {
         compose.waitForIdle()
     }
 
+    fun waitUntilTextGone(text: String, substring: Boolean = false, timeoutMs: Long = 15_000) {
+        compose.waitUntil(timeoutMillis = timeoutMs) {
+            compose.onAllNodesWithText(text, substring = substring, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        compose.waitForIdle()
+    }
+
     /** Home -> Super maps library. */
     fun openSuperMaps() {
         waitForTag("homeSuper")
         compose.onNodeWithTag("homeSuper").performClick()
         waitForText("Super maps")
+        waitForText("Original", substring = true)
     }
 
     /** Home -> Super maps -> Original puzzle overview board. */
@@ -65,6 +75,9 @@ open class E2eHelpers {
         waitForTag("homeVariants")
         compose.onNodeWithTag("homeVariants").performClick()
         waitForText("Variants")
+        waitForText("Each variant as its own", substring = true)
+        waitUntilTextGone("Loading levels", substring = true)
+        waitForText("Sudoku", substring = true)
     }
 
     /** Home -> Normal Sudoku library. */
@@ -72,6 +85,8 @@ open class E2eHelpers {
         waitForTag("homeNormal")
         compose.onNodeWithTag("homeNormal").performClick()
         waitForText("Normal Sudoku")
+        waitForText("Classic generated puzzles", substring = true)
+        waitForText("New", substring = true)
     }
 
     /** Home -> How to play. */
@@ -81,19 +96,20 @@ open class E2eHelpers {
         waitForText("How to play")
     }
 
-    /** Open the first standalone variant game (or its Original) if present. */
-    fun openFirstVariantGame(): Boolean {
+    /** Home -> Variants -> first variant's games library (waits until Original + New render). */
+    fun openFirstVariantGames(timeoutMs: Long = 20_000) {
         openVariants()
-        // Variant rows are FolderRows with per-variant names; tap the first
-        // one by waiting for the explainer text then clicking any variant row.
-        waitForText("Each variant as its own", substring = true)
-        Thread.sleep(800)
-        val nodes = compose.onAllNodesWithText("Sudoku", substring = true, useUnmergedTree = true)
-        return try {
-            nodes[0].performClick()
-            true
-        } catch (_: Exception) {
-            false
-        }
+        compose.onAllNodesWithText("Sudoku", substring = true, useUnmergedTree = true)[0]
+            .performClick()
+        waitForText("Original", substring = true, timeoutMs = timeoutMs)
+        waitForText("New", substring = true, timeoutMs = timeoutMs)
+    }
+
+    /** Home -> Variants -> first variant -> Original 9x9 board. */
+    fun openStandaloneOriginal() {
+        openFirstVariantGames()
+        compose.onNodeWithText("Original", substring = true, useUnmergedTree = true)
+            .performClick()
+        waitForTag("singleBoard", timeoutMs = 20_000)
     }
 }

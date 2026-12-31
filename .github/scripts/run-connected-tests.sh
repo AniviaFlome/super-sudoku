@@ -9,9 +9,10 @@ for attempt in 1 2 3; do
   if [ "$status" -eq 0 ]; then
     exit 0
   fi
-  if [ "$attempt" -lt 3 ] && grep -qE "status code 429|Could not resolve all files" /tmp/gradle-test.log; then
-    echo "Transient dependency resolution error (attempt $attempt/3); retrying in $((attempt * 15))s..."
+  if [ "$attempt" -lt 3 ] && grep -qE "status code 429|Could not resolve all files|ShellCommandUnresponsiveException|AdbCommandRejectedException|DeviceException|device offline|Broken pipe" /tmp/gradle-test.log; then
+    echo "Transient dependency/emulator error (attempt $attempt/3); retrying in $((attempt * 15))s..."
     sleep $((attempt * 15))
+    adb wait-for-device || true
   else
     exit "$status"
   fi

@@ -1,10 +1,8 @@
 package dev.supersudoku.app
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,15 +20,7 @@ class LibrariesTest : E2eHelpers() {
 
     @Test
     fun variantGames_showsOriginalAndNewGame() {
-        openVariants()
-        Thread.sleep(1000)
-        val nodes = compose.onAllNodesWithText("Sudoku", substring = true, useUnmergedTree = true)
-        try {
-            nodes[1].performClick()
-        } catch (_: Exception) {
-            nodes[0].performClick()
-        }
-        waitForText("Original", substring = true)
+        openFirstVariantGames()
         compose.onNodeWithText("Original", substring = true).assertIsDisplayed()
         compose.onNodeWithText("New", substring = true).assertIsDisplayed()
     }
